@@ -65,7 +65,7 @@ volatile int  dernier_code;           // dernier code retourné par valider()
  * ------------------------------------------------------------------- */
 extern "C" __attribute__((naked)) int convertir_ascii(volatile char *texte) {
   asm volatile(
-    "PUSH  {R4}              \n"
+    "PUSH  {R4, R5}              \n"
     "MOVS  R1, #0            \n"   // R1 = résultat
     "MOVS  R3, #10           \n"   // R3 = 10
     "LDRB  R4, [R0]          \n"   // R4 = 1er caractère (sert à savoir si c'est '-')
@@ -79,9 +79,11 @@ extern "C" __attribute__((naked)) int convertir_ascii(volatile char *texte) {
     "boucle:                 \n"
     "SUBS  R2, R2, #48       \n"   // caractère -> chiffre
     "CMP   R2, #9            \n"
-    "BHI   invalide          \n"   // pas un chiffre
-    "MULS  R1, R3, R1        \n"   // résultat *= 10
-    "ADDS  R1, R1, R2        \n"   // résultat += chiffre
+    "BHI   invalide          \n"  // pas un chiffre
+    "LSLS R5, R1, #2         \n"  // R5 = x * 4
+    "ADDS R1, R1, R5         \n"  // R1 = x * 5
+    "LSLS R1, R1, #1         \n"  // R1 = x * 10
+    "ADDS R1, R1, R2         \n"  // résultat += chiffre
     "ADDS  R0, R0, #1        \n"
     "LDRB  R2, [R0]          \n"
     "CMP   R2, #0            \n"
@@ -91,10 +93,10 @@ extern "C" __attribute__((naked)) int convertir_ascii(volatile char *texte) {
     "RSBS  R1, R1, #0        \n"   // oui : résultat = -résultat
     "fin:                    \n"
     "MOVS  R0, R1            \n"
-    "POP   {R4}              \n"
+    "POP   {R4, R5}              \n"
     "BX    LR                \n"
     "invalide:               \n"
-    "LDR   R3, =0x5000050C   \n"
+    "LDR   R3, =saisie_invalide   \n"
     "MOVS  R2, #1            \n"
     "STR   R2, [R3]          \n"   // saisie_invalide = 1
     "MOVS  R1, #0            \n"
@@ -103,7 +105,7 @@ extern "C" __attribute__((naked)) int convertir_ascii(volatile char *texte) {
   );
 }
 
-/* -------------------------------------------------------------------  *** VOIR ***
+/* -------------------------------------------------------------------
  * A2. Conversion entier vers ASCII
  * Responsable : Hugo Savard
  * R0 (entrée) : valeur entière signée
@@ -155,9 +157,9 @@ extern "C" __attribute__((naked)) void convertir_entier(int valeur, volatile cha
  * ------------------------------------------------------------------- */
 extern "C" __attribute__((naked)) int addition(int a, int b) {
   asm volatile(
-    "ADD R0, R0, R1         \n"    // Addition de "a" et "b" dans la "a"
-    "BX LR                  \n"
-    ".ltorg                 \n"
+    "ADD R0, R0, R1     \n"    // Addition de "a" et "b" dans la "a"
+    "BX LR              \n"
+    ".ltorg             \n"
   );
 }
 
@@ -168,7 +170,7 @@ extern "C" __attribute__((naked)) int addition(int a, int b) {
  * ------------------------------------------------------------------- */
 extern "C" __attribute__((naked)) int soustraction(int a, int b) {
   asm volatile(
-    "SUB R0, R0, R1        \n"  // Soustrait de "a" et "b" dans la "a"
+    "SUB R0 , R0, R1       \n"   // Soustrait de "a" et "b" dans la "a"
     "BX    LR              \n"
     ".ltorg                \n"
   );
@@ -181,19 +183,19 @@ extern "C" __attribute__((naked)) int soustraction(int a, int b) {
  * ------------------------------------------------------------------- */
 extern "C" __attribute__((naked)) int multiplication(int a, int b) {
   asm volatile(
-    "PUSH {R4, R5}         \n"  //Modif du LR, pas obligatoire on ne lui touche pas
+    "PUSH {R4, R5}         \n"  
     "EOR  R5, R0, R1       \n"   // bit 31 de R5 = signe du résultat
 
     //Valeur absolu de R0
     "CMP  R0, #0           \n"
     "BGE  mul_a_pos        \n"
-    "RSBS R0, R0, #0       \n"   // |a|
+    "RSBS R0, R0, #0       \n"
     "mul_a_pos:            \n"
 
     //Valeur absolu de R1
     "CMP  R1, #0           \n"
     "BGE  mul_b_pos        \n"
-    "RSBS R1, R1, #0       \n"   // |b|
+    "RSBS R1, R1, #0       \n"
     "mul_b_pos:            \n"
 
     //R4 = 0
@@ -224,31 +226,31 @@ extern "C" __attribute__((naked)) int multiplication(int a, int b) {
 
 /* -------------------------------------------------------------------
  * B4. Division (SDIV et UDIV interdites)
- * Responsable : Serena Saffiedine
+ * Responsable : Félix-Antoine Guimont
  * R0, R1 (entrée) : dividende, diviseur (non nul)
  * R0 (sortie) : quotient tronqué vers zéro (-7 / 2 = -3)
  * ------------------------------------------------------------------- */
 extern "C" __attribute__((naked)) int division(int a, int b) {
   asm volatile(
     // bit 31 de R3 = signe du quotient
-    "EOR   R3, R0, R1        \n"   
+    "EOR   R3, R0, R1        \n"
 
-    //Valeur absolue de R0 (a) 
+    //Valeur absolue de R0
     "CMP   R0, #0            \n"
-    "BGE   div_a_pos         \n"   // R0 >= 0
-    "RSBS  R0, R0, #0        \n"   // sinon R0 = -R0
+    "BGE   div_a_pos         \n"  // R0 >= 0
+    "RSBS  R0, R0, #0        \n"  // sinon R0 = -R0
 
-    //Valeur absolue de R1 (b)
+    //Valeur absolue de R1
     "div_a_pos:              \n"
     "CMP   R1, #0            \n"
-    "BGE   div_b_pos         \n"
-    "RSBS  R1, R1, #0        \n"
+    "BGE   div_b_pos         \n"  // R1 >= 0
+    "RSBS  R1, R1, #0        \n"  // sinon R1 = -R1
 
-    // Division par soustractions
+     // Division par soustractions
     "div_b_pos:              \n"
     "MOVS  R2, #0            \n"  // R2 = quotient, au départ 0
     "div_boucle:             \n"
-    "CMP   R0, R1            \n"  // reste (R0) < diviseur (R1) ?  
+    "CMP   R0, R1            \n"  // reste (R0) < diviseur (R1) ?
     "BLT   div_fin           \n"  // reste < diviseur : terminé
     "SUBS  R0, R0, R1        \n"  // on retire le diviseur
     "ADDS  R2, R2, #1        \n"  // un de plus au quotient
@@ -281,13 +283,13 @@ extern "C" __attribute__((naked)) int division(int a, int b) {
  * ------------------------------------------------------------------- */
 extern "C" __attribute__((naked)) int valider(int a, int operateur, int b) {
   asm volatile(
-    // 1) saisie invalide
+    // 1 - saisie invalide
     "LDR   R3, =saisie_invalide \n"
     "LDR   R3, [R3]          \n"
     "CMP   R3, #0            \n"
     "BNE   val_err_saisie    \n"
-    
-    // 2) opérateur connu
+
+    // 2 - opérateur connu
     "CMP   R1, #43           \n"
     "BEQ   val_op_ok         \n"
     "CMP   R1, #45           \n"
@@ -298,16 +300,16 @@ extern "C" __attribute__((naked)) int valider(int a, int operateur, int b) {
     "BEQ   val_op_ok         \n"
     "B     val_err_op        \n"
     "val_op_ok:              \n"
-    
-    // 3) bornes
+
+    // 3 -  bornes
     "ADDS  R3, R0, #100      \n"
     "CMP   R3, #200          \n"
     "BHI   val_err_bornes    \n"
     "ADDS  R3, R2, #100      \n"
     "CMP   R3, #200          \n"
     "BHI   val_err_bornes    \n"
-    
-    // 4) division par zéro
+
+    // 4 - division par zéro
     "CMP   R1, #47           \n"
     "BNE   val_ok            \n"
     "CMP   R2, #0            \n"
@@ -328,7 +330,7 @@ extern "C" __attribute__((naked)) int valider(int a, int operateur, int b) {
     "MOVS  R0, #4            \n"
     "val_sortie:             \n"
     "LDR   R1, =dernier_code \n"
-    "STR   R0, [R1]          \n"   // on sauvegarde le code
+    "STR   R0, [R1]          \n" 
     "BX    LR                \n"
     ".ltorg                  \n"
   );
@@ -438,7 +440,7 @@ static void extraire_mot(int *pos, volatile char *dest, int taille) {
 }
 
 static void phase_bleue(void) {
-  for (int i = 0; i < 15; i++) {     // 15 clignotements de période 1 s
+  for (int i = 0; i < 5; i++) {     // 5 clignotements de période 1 s
     led_allumer(BLEU);
     delay(500);
     led_eteindre();
