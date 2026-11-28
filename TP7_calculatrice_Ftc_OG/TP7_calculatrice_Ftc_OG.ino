@@ -57,7 +57,7 @@ volatile int  dernier_code;           // dernier code retourné par valider()
 
 /* -------------------------------------------------------------------
  * A1. Conversion ASCII vers entier
- * Responsable : Félix-Antoine Guimont
+ * Responsable : Hugo Savard
  * R0 (entrée) : adresse d'un texte terminé par 0, par exemple "-45"
  * R0 (sortie) : valeur entière signée
  * Si le texte est vide ou contient un caractère autre qu'un chiffre
