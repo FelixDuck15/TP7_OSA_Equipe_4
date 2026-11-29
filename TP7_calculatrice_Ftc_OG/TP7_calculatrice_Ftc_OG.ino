@@ -440,7 +440,7 @@ static void extraire_mot(int *pos, volatile char *dest, int taille) {
 }
 
 static void phase_bleue(void) {
-  for (int i = 0; i < 5; i++) {     // 5 clignotements de période 1 s
+  for (int i = 0; i < 15; i++) {     // 15 clignotements de période 1 s
     led_allumer(BLEU);
     delay(500);
     led_eteindre();
