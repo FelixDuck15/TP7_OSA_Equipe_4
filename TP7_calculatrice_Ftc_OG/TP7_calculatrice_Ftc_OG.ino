@@ -183,7 +183,7 @@ extern "C" __attribute__((naked)) int soustraction(int a, int b) {
  * ------------------------------------------------------------------- */
 extern "C" __attribute__((naked)) int multiplication(int a, int b) {
   asm volatile(
-    "PUSH {R4, R5}         \n"  
+    "PUSH {R2, R4, R5}         \n"  
     "EOR  R5, R0, R1       \n"   // bit 31 de R5 = signe du résultat
 
     //Valeur absolu de R0
@@ -205,9 +205,15 @@ extern "C" __attribute__((naked)) int multiplication(int a, int b) {
     "boucle_mul:           \n"
     "CMP  R1, #0           \n"  //Condition pour mettre fin a la boucle R1 == 0
     "BEQ  fin_mul          \n"
-    "ADDS R4, R4, R0       \n"  // on ajoute R0 dans R4, R1 fois (R4 = R1 * R2)
+    
+    "ANDS R2, R1, #1       \n"  // R2: dernier bit de R1 (LSB), met a jours Z 
+    
+    "BEQ  mul_decaler      \n"  // Si R2 == 0 , Z=1 on additionne pas
+    "ADDS R4, R4, R0       \n"  // Si R2 == 1 , Z=0 R4 = R4 + R0
+    "mul_decaler:          \n"
 
-    "SUBS R1, R1, #1       \n"  // R1 = R1 - 1
+    "LSLS R0, R0, #1       \n"  // R0 = R0 * 2 (décalage à gauche)
+    "LSRS R1, R1, #1       \n"  // R1 = R1 / 2 (décalage à droite)
     "B    boucle_mul       \n"
     "fin_mul:              \n"
 
@@ -218,7 +224,7 @@ extern "C" __attribute__((naked)) int multiplication(int a, int b) {
     "RSBS R0, R0, #0       \n"
 
     "retour:               \n"
-    "POP  {R4, R5}         \n"
+    "POP  {R2, R4, R5}         \n"
     "BX   LR               \n"
     ".ltorg                \n"
   );
